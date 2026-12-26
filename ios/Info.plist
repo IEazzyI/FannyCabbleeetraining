@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>ru</string>
-  <key>CFBundleDisplayName</key><string>Тросы</string>
+  <key>CFBundleDisplayName</key><string>Дуэль</string>
   <key>CFBundleName</key><string>CableTrainer</string>
   <key>CFBundleExecutable</key><string>CableTrainer</string>
   <key>CFBundleIdentifier</key><string>com.ieazzyi.cabletrainer</string>

@@ -3,247 +3,191 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Тренажёр тросов</title>
+<title>Дуэль на тросах</title>
 <style>
-:root{--ink:#eaf6ff;--panel:#0d1b24cc;--edge:#5fd6e8;--gold:#ffcf5a;--bg:#0b1a17;color-scheme:dark}
-html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 14px system-ui,-apple-system,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:600 15px system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
-.hud{position:fixed;pointer-events:none}
-#top{top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);text-align:center;width:min(60vw,360px)}
-#stat{font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
-#en{height:10px;background:#000a;border:1px solid #ffffff40;border-radius:5px;overflow:hidden;margin-top:6px}
-#en i{display:block;height:100%;background:var(--edge)}
-#menuBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:8px 12px;font:inherit}
-#menu{position:fixed;inset:0;background:#061210e6;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#menuBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);background:#222;color:#eee;border:1px solid #555;border-radius:8px;padding:8px 12px;font:inherit}
+#menu{position:fixed;inset:0;background:#111e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
 #menu[hidden]{display:none}
-#card{max-width:420px;width:100%;max-height:100%;overflow:auto}
-h1{margin:0 0 6px;font-size:26px;color:var(--gold)}
-p{margin:6px 0 12px;font-weight:400;line-height:1.45}
-#card button{display:block;width:100%;margin:8px 0;padding:12px;border-radius:10px;border:1px solid var(--edge);background:#12303a;color:var(--ink);font:inherit;text-align:left}
-#card small{display:block;font-weight:400;opacity:.75}
+h1{margin:0;font-size:24px}
+#menu button{width:min(320px,100%);padding:12px;border-radius:10px;border:1px solid #555;background:#222;color:#eee;font:inherit}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="top"><div id="stat"></div><div id="en"><i></i></div></div>
 <button id="menuBtn">Меню</button>
-<div id="menu"><div id="card">
-<h1>Тренажёр тросов</h1>
-<p>Тяни кнопку <b>ТРОС</b> в нужную сторону и отпускай. Трос цепляется за стену и тянет героя. Следующий трос прямо в полёте разгоняет. Чем быстрее летишь, тем сильнее удар.</p>
-<button data-m="rings">Кольца<small>Пролети 12 колец на время</small></button>
-<button data-m="hunt">Манекены<small>60 секунд: сбивай на скорости, метка + ульта</small></button>
-<button data-m="free">Свободно<small>Вся карта, энергия не кончается</small></button>
-<p><small>ПК: WASD ходить, мышь прицел, клик или пробел трос, Q удар, E ульта.</small></p>
-</div></div>
+<div id="menu"><h1 id="title">Дуэль на тросах</h1>
+<button data-m="easy">Дуэль: лёгкий бот</button>
+<button data-m="hard">Дуэль: сильный бот</button>
+<button data-m="train">Тренировка без урона</button></div>
 <script>
 'use strict';
-const W=3200,R=18;
-const cv=document.getElementById('game'),g=cv.getContext('2d');
-const stat=document.getElementById('stat'),enBar=document.querySelector('#en i'),menu=document.getElementById('menu');
-let vw=0,vh=0,dpr=1,zoom=1;
+const W=2000,R=18,RANGE=900,WIN=3;
+const cv=document.getElementById('game'),g=cv.getContext('2d'),menu=document.getElementById('menu');
 const probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
-const safe={t:0,r:0,b:0,l:0};
-function resize(){document.body.appendChild(probe);const c=getComputedStyle(probe);safe.t=parseFloat(c.paddingTop)||0;safe.r=parseFloat(c.paddingRight)||0;safe.b=parseFloat(c.paddingBottom)||0;safe.l=parseFloat(c.paddingLeft)||0;dpr=Math.min(devicePixelRatio||1,2);vw=innerWidth;vh=innerHeight;cv.width=vw*dpr;cv.height=vh*dpr;zoom=Math.max(.4,Math.min(vw,vh)/640)}
+const safe={t:0,r:0,b:0,l:0};let vw=0,vh=0,dpr=1,zoom=1;
+function resize(){document.body.appendChild(probe);const c=getComputedStyle(probe);safe.t=parseFloat(c.paddingTop)||0;safe.r=parseFloat(c.paddingRight)||0;safe.b=parseFloat(c.paddingBottom)||0;safe.l=parseFloat(c.paddingLeft)||0;
+ dpr=Math.min(devicePixelRatio||1,2);vw=innerWidth;vh=innerHeight;cv.width=vw*dpr;cv.height=vh*dpr;zoom=Math.max(.4,Math.min(vw,vh)/640)}
 addEventListener('resize',resize);resize();
 
-/* ---------- Карта: три линии, река, лес, две ямы. Нижняя половина зеркалится в верхнюю ---------- */
-const walls=[],towers=[],bushes=[]; // стены: капсулы [x1,y1,x2,y2,r]
-function add(a,b,c,d,r){walls.push([a,b,c,d,r]);walls.push([W-a,W-b,W-c,W-d,r])}
-// Задана сторона синих, сторона красных получается поворотом на 180 градусов
-// лес между левой линией и мидом: скалы и узкие стенки
-add(520,700,640,780,70);add(880,1270,1040,1330,62);add(520,1080,520,1240,68);add(760,1020,780,1120,55);
-add(560,1520,700,1450,74);add(940,1600,1120,1500,45);add(1260,1430,1380,1520,60);add(520,1850,780,1980,42);
-add(980,1830,1040,1860,72);add(540,2180,620,2230,62);add(830,2230,870,2150,48);
-// лес между мидом и нижней линией
-add(820,2620,960,2720,45);add(1250,2660,1400,2680,72);add(1720,2720,1880,2690,65);add(2250,2720,2520,2640,55);
-add(1300,2300,1340,2420,70);add(1600,2480,1720,2420,62);add(2050,2470,2120,2520,60);add(1620,2100,1700,2180,68);
-add(1920,2620,1930,2600,50);add(2580,2400,2660,2440,62);add(1180,2460,1100,2380,42);
-for(const t of [[300,900],[300,1650],[300,2300],[2300,2900],[1550,2900],[900,2900],[1350,1850],[1050,2150],[750,2450]])for(const q of [t,[W-t[0],W-t[1]]]){towers.push(q);walls.push([q[0],q[1],q[0],q[1],34])}
-for(const t of [[660,620],[480,1380],[900,1700],[640,2060],[1180,1600],[1100,2620],[1500,2730],[2100,2750],[1450,2250],[1850,2450],[2400,2480],[120,1300],[1900,3090]])for(const q of [t,[W-t[0],W-t[1]]])bushes.push(q);
-const PITS=[[1030,960],[W-1030,W-960]];
-function segDist(px,py,w){const dx=w[2]-w[0],dy=w[3]-w[1],l=dx*dx+dy*dy;let t=l?((px-w[0])*dx+(py-w[1])*dy)/l:0;t=t<0?0:t>1?1:t;const x=w[0]+dx*t,y=w[1]+dy*t;return{d:Math.hypot(px-x,py-y),x,y}}
-function solid(x,y,pad){if(x<60+pad||y<60+pad||x>W-60-pad||y>W-60-pad)return true;for(const w of walls)if(segDist(x,y,w).d<w[4]+pad)return true;return false}
-const RANGE=900;
+/* ---------- Арена: стены-капсулы [x1,y1,x2,y2,r], вторая половина повёрнута на 180° ---------- */
+const walls=[];function add(a,b,c,d,r){walls.push([a,b,c,d,r]);walls.push([W-a,W-b,W-c,W-d,r])}
+add(330,420,480,330,55);add(300,800,300,1000,50);add(620,720,740,820,60);add(330,1330,430,1330,55);
+add(720,1150,720,1300,45);add(1000,1450,1120,1450,55);add(620,1700,800,1700,45);add(1300,1720,1420,1620,55);
+const BASE={me:[220,1780],bot:[1780,220]},TOWER={me:[600,1400],bot:[1400,600]},BUFF={x:520,y:1120,wait:0};
+for(const t of Object.values(TOWER))walls.push([t[0],t[1],t[0],t[1],34]);
+function seg(px,py,w){const dx=w[2]-w[0],dy=w[3]-w[1],l=dx*dx+dy*dy;let t=l?((px-w[0])*dx+(py-w[1])*dy)/l:0;t=t<0?0:t>1?1:t;const x=w[0]+dx*t,y=w[1]+dy*t;return{d:Math.hypot(px-x,py-y),x,y}}
+function solid(x,y,pad){if(x<60+pad||y<60+pad||x>W-60-pad||y>W-60-pad)return true;for(const w of walls)if(seg(x,y,w).d<w[4]+pad)return true;return false}
 function ray(x,y,a){const cx=Math.cos(a),cy=Math.sin(a);for(let d=30;d<=RANGE;d+=6){const px=x+cx*d,py=y+cy*d;if(solid(px,py,0))return{x:px,y:py,d,hit:true}}return{x:x+cx*RANGE,y:y+cy*RANGE,d:RANGE,hit:false}}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),at=p=>({x:p[0],y:p[1]});
+function walk(o,dx,dy){if(!solid(o.x+dx,o.y,R))o.x+=dx;if(!solid(o.x,o.y+dy,R))o.y+=dy}
+function unstick(o){for(const w of walls){const s=seg(o.x,o.y,w),n=w[4]+R;if(s.d<n&&s.d>0){o.x=s.x+(o.x-s.x)/s.d*n;o.y=s.y+(o.y-s.y)/s.d*n}}o.x=Math.max(78,Math.min(W-78,o.x));o.y=Math.max(78,Math.min(W-78,o.y))}
 
 /* ---------- Состояние ---------- */
-let h,mode='free',running=false,rings=[],ringI=0,dummies=[],score=0,time=0,fx=[],texts=[],trail=[],msg='',msgT=0;
-const store={get(k){try{return +localStorage.getItem(k)||0}catch(e){return 0}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const RING_PATH=[[560,2640],[1000,2880],[1500,2620],[1960,2620],[2400,2660],[2900,2300],[2900,1500],[2300,1500],[1600,1600],[1150,880],[300,1300],[300,2500]];
-const SPOTS=[[300,900],[300,1700],[560,1600],[900,850],[900,1850],[1600,1600],[1200,2050],[1500,2900],[2200,2900],[1700,2300],[2050,2450],[2900,2300],[2900,1500],[2300,1400],[1700,700],[900,300],[1900,300],[2600,900],[2000,1100],[1000,2460]];
-// кольца и манекены, попавшие в стену, сдвигаются на ближайшее свободное место
-for(const p of [...RING_PATH,...SPOTS])for(let r=0;solid(p[0],p[1],R+10)&&r<400;r+=20)for(let a=0;a<6.28;a+=.4){const x=p[0]+Math.cos(a)*r,y=p[1]+Math.sin(a)*r;if(!solid(x,y,R+10)){p[0]=x;p[1]=y;break}}
-function spot(){for(let i=0;i<40;i++){const s=SPOTS[Math.random()*SPOTS.length|0];if(!solid(s[0],s[1],30)&&Math.hypot(s[0]-h.x,s[1]-h.y)>400&&!dummies.some(d=>d.x===s[0]&&d.y===s[1]))return s}return SPOTS[0]}
-function newDummy(){const s=spot();return{x:s[0],y:s[1],hp:100,mark:0,flash:0,cd:0}}
-function reset(m){mode=m;h={x:340,y:2860,vx:0,vy:0,en:100,cab:null,fly:false,s1:0,ult:0,buff:0,face:-.7,chain:0,cables:[],goal:0};
- rings=RING_PATH;ringI=0;score=0;time=m==='hunt'?60:0;fx=[];texts=[];trail=[];dummies=[];msg='';msgT=0;
- if(m!=='rings')for(let i=0;i<(m==='hunt'?8:6);i++)dummies.push(newDummy());
- running=true;menu.hidden=true}
-function say(t,s=2){msg=t;msgT=s}
-function pop(x,y,t,c){texts.push({x,y,t,c,l:.9})}
+let h,bot,mode='train',running=false,bolts=[],texts=[],rings=[],msg='',msgT=0,kills=0,deaths=0;
+function hero(){return{x:BASE.me[0],y:BASE.me[1],hp:1000,en:100,vx:0,vy:0,fly:false,cables:[],shots:[],goal:0,chain:0,face:-.78,s1:0,ult:0,buff:0,dead:0,dash:null,spun:false,hitSet:false}}
+function enemy(){return{x:BASE.bot[0],y:BASE.bot[1],hp:1000,mark:0,markT:0,cd:1,tcd:0,dead:0,flash:0,once:false}}
+function reset(m){mode=m;h=hero();bot=enemy();bolts=[];texts=[];rings=[];kills=deaths=0;msgT=0;BUFF.wait=0;towerCd.me=towerCd.bot=0;
+ if(m==='train'){bot.x=1000;bot.y=1000}cam.x=h.x;cam.y=h.y;running=true;menu.hidden=true}
+const say=(t,s=1.2)=>{msg=t;msgT=s},pop=(o,t,c)=>texts.push({x:o.x,y:o.y-36,t,c,l:.8}),ring=(o,r,c)=>rings.push({x:o.x,y:o.y,r,c,l:.25});
 
 /* ---------- Умения ---------- */
-function cost(){return mode==='free'?0:Math.max(11,17-2*(h.fly?h.chain:0))*(h.buff>0?.5:1)}
-function cable(a){if(!running)return;const c=cost();if(h.en<c){say('Нет энергии',1);return}
- if(h.cab)return; // трос ещё летит
- const t=ray(h.x,h.y,a);h.en-=c;h.face=a;h.cab={x:t.x,y:t.y,d:t.d,hit:t.hit,len:0,sx:h.x,sy:h.y}}
-/* Один трос: летим точно по нему. Второй, пока первый держится: ровно посередине между ними.
-   Третий: между вторым и третьим, первый отпускается. */
-function attach(){const c=h.cab;h.cab=null;if(!c.hit){say('Мимо стены',.8);return}
- const d=Math.hypot(c.x-h.x,c.y-h.y)||1,n={x:c.x,y:c.y};
- let ux=(c.x-h.x)/d,uy=(c.y-h.y)/d,goal=d;
+const price=n=>mode==='train'?0:n*(h.buff>0?.5:1);
+function cableCost(){return price(Math.max(11,17-2*(h.chain+h.shots.length)))}
+function cable(a){if(!running||h.dead||h.dash)return;const c=cableCost();if(h.en<c){say('Нет энергии');return}
+ const t=ray(h.x,h.y,a);h.en-=c;h.face=a;h.shots.push({x:t.x,y:t.y,d:t.d,hit:t.hit,len:0})}
+/* Один трос: летим по нему. Второй, пока первый держится: посередине. Третий: между вторым и третьим. */
+function attach(c){if(!c.hit){say('Мимо стены',.7);return}
+ const d=Math.hypot(c.x-h.x,c.y-h.y)||1,n={x:c.x,y:c.y};let ux=(c.x-h.x)/d,uy=(c.y-h.y)/d,goal=d;
  const prev=h.fly?h.cables[h.cables.length-1]:null;
- if(prev){const pd=Math.hypot(prev.x-h.x,prev.y-h.y)||1,mx=(prev.x-h.x)/pd+ux,my=(prev.y-h.y)/pd+uy,m=Math.hypot(mx,my);
-  if(m>.15){ux=mx/m;uy=my/m;goal=(pd+d)/2}}
- const speed=Math.hypot(h.vx,h.vy);h.chain=h.fly?h.chain+1:1;
- const s=Math.min(1900,h.fly?Math.max(speed,850)+170:850);
- h.cables=prev?[prev,n]:[n];h.goal=goal;h.vx=ux*s;h.vy=uy*s;h.fly=true;h.face=Math.atan2(uy,ux);
- for(const q of dummies)q.cd=0;
- if(h.chain>1)pop(h.x,h.y-40,'x'+h.chain,'#ffcf5a')}
+ if(prev){const pd=dist(prev,h)||1,mx=(prev.x-h.x)/pd+ux,my=(prev.y-h.y)/pd+uy,m=Math.hypot(mx,my);if(m>.15){ux=mx/m;uy=my/m;goal=(pd+d)/2}}
+ if(!h.fly){h.chain=0;h.spun=false}
+ const sp=Math.hypot(h.vx,h.vy),s=Math.min(1900,h.fly?Math.max(sp,850)+170:850);
+ h.chain++;h.cables=prev?[prev,n]:[n];h.goal=goal;h.vx=ux*s;h.vy=uy*s;h.fly=true;h.face=Math.atan2(uy,ux);bot.once=false}
 function stop(){h.fly=false;h.vx=h.vy=0;h.cables=[];h.chain=0}
-function hit(q,dmg,label){q.hp-=dmg;q.flash=.15;pop(q.x,q.y-40,label||Math.round(dmg),'#fff');
- if(q.hp<=0){score++;fx.push({x:q.x,y:q.y,r:20,l:.4,c:'#ffcf5a'});h.en=Math.min(100,h.en+25);Object.assign(q,newDummy())}}
-function slash(){if(!running||h.s1>0)return;h.s1=3;fx.push({x:h.x,y:h.y,r:150,l:.25,c:'#5fd6e8'});
- for(const q of [...dummies])if(Math.hypot(q.x-h.x,q.y-h.y)<170){q.mark=Math.min(2,q.mark+1);q.markT=6;hit(q,22)}}
-function ult(){if(!running||h.ult>0)return;let best=null,bd=360;
- for(const q of dummies){const d=Math.hypot(q.x-h.x,q.y-h.y);if(q.mark&&d<bd){best=q;bd=d}}
- if(!best){say('Нужна цель с меткой рядом',1.2);return}
- h.ult=8;fx.push({x:best.x,y:best.y,r:110,l:.35,c:'#ff6b6b'});h.x=best.x;h.y=best.y;stop();h.cab=null;
- const k=best.mark;best.mark=0;hit(best,45+35*k,'УЛЬТА x'+k)}
+function damage(dmg){if(bot.dead)return;bot.hp-=dmg;bot.flash=.12;pop(bot,Math.round(dmg),'#fff');
+ if(bot.hp<=0){kills++;bot.dead=mode==='train'?1:4;bot.mark=0;h.en=100;say('Бот повержен');if(mode!=='train'&&kills>=WIN)finish('Победа')}}
+function skillHit(dmg){const m=bot.mark;bot.mark=Math.min(2,m+1);bot.markT=6;if(m)h.en=Math.min(100,h.en+7*m);damage(dmg)}
+function slash(){if(!running||h.dead||h.fly||h.dash||h.s1>0||h.en<price(15))return;h.en-=price(15);h.s1=3;ring(h,130,'#fff');
+ if(!bot.dead&&dist(h,bot)<150)skillHit(130)}
+function ult(){if(!running||h.dead||h.dash||h.ult>0)return;if(bot.dead||dist(h,bot)>450){say('Цель далеко');return}
+ if(h.en<price(30)){say('Нет энергии');return}
+ h.en-=price(30);h.ult=12;stop();h.shots=[];h.dash={t:.18}}
+function hurt(d){if(h.dead||mode==='train')return;h.hp-=d;pop(h,Math.round(d),'#ff7070');
+ if(h.hp<=0){deaths++;stop();h.shots=[];h.dash=null;h.dead=4;say('Ты погиб');if(deaths>=WIN)finish('Поражение')}}
+function finish(t){running=false;document.getElementById('title').textContent=`${t} ${kills}:${deaths}`;menu.hidden=false}
 
 /* ---------- Обновление ---------- */
-const stick={id:null,x:0,y:0},aim={id:null,x:0,y:0,on:false},keys={},mouse={x:0,y:0,used:false};
+const towerCd={me:0,bot:0},stick={id:null,x:0,y:0},aim={id:null,x:0,y:0},keys={},mouse={x:0,y:0,used:false};
+function updateHero(dt){
+ if(h.dead){if((h.dead-=dt)<=0)h=hero();return}
+ h.s1=Math.max(0,h.s1-dt);h.ult=Math.max(0,h.ult-dt);h.buff=Math.max(0,h.buff-dt);h.en=Math.min(100,h.en+(h.fly?3:8)*(h.buff>0?2:1)*dt);
+ if(h.dash){const k=Math.min(1,dt/h.dash.t);h.x+=(bot.x-h.x)*k;h.y+=(bot.y-h.y)*k;
+  if((h.dash.t-=dt)<=0){h.dash=null;const m=bot.mark;ring(bot,100,'#ff7070');if(!bot.dead){damage(300*(1+.2*m));if(m)h.en=Math.min(100,h.en+7*m);bot.mark=0}unstick(h)}return}
+ for(const s of h.shots)s.len+=4200*dt;
+ while(h.shots.length&&h.shots[0].len>=h.shots[0].d)attach(h.shots.shift());
+ if(h.fly){const sp=Math.hypot(h.vx,h.vy),steps=Math.ceil(sp*dt/8)||1,len=sp*dt/steps;
+  for(let i=0;i<steps;i++){const nx=h.x+h.vx*dt/steps,ny=h.y+h.vy*dt/steps;h.goal-=len;
+   if(h.goal<R+8||solid(nx,ny,2)){stop();break}
+   h.x=nx;h.y=ny;
+   // врезался на лету: 1-й навык срабатывает сам, платим раз за полёт
+   if(!bot.dead&&!bot.once&&dist(h,bot)<70&&(h.spun||h.en>=price(15))){if(!h.spun){h.en-=price(15);h.spun=true}bot.once=true;ring(h,110,'#fff');skillHit(130*(1+.2*sp/1900));if(!running)return}}
+  if(h.cables.length>1)h.cables=h.cables.filter(c=>(c.x-h.x)*h.vx+(c.y-h.y)*h.vy>0)}
+ else{let mx=stick.x+((keys.KeyD?1:0)-(keys.KeyA?1:0)),my=stick.y+((keys.KeyS?1:0)-(keys.KeyW?1:0));const m=Math.hypot(mx,my);
+  if(m>.15){if(m>1){mx/=m;my/=m}h.face=Math.atan2(my,mx);walk(h,mx*260*dt,my*260*dt)}unstick(h)}
+ if(dist(h,at(BASE.me))<200){h.hp=Math.min(1000,h.hp+250*dt);h.en=Math.min(100,h.en+40*dt)}
+ if(BUFF.wait<=0&&dist(h,BUFF)<60){h.buff=25;h.en=100;BUFF.wait=35;say('Фиолетовый бафф')}
+}
+function updateBot(dt){
+ if(bot.dead){if((bot.dead-=dt)<=0){bot=enemy();if(mode==='train'){bot.x=400+Math.random()*1200;bot.y=400+Math.random()*1200;unstick(bot)}}return}
+ bot.flash=Math.max(0,bot.flash-dt);if(bot.mark&&(bot.markT-=dt)<=0)bot.mark=0;
+ if(mode==='train')return;
+ const hard=mode==='hard',d=dist(bot,h),low=bot.hp<300,home=at(BASE.bot);
+ if(dist(bot,home)<200)bot.hp=Math.min(1000,bot.hp+250*dt);
+ let tx=h.x,ty=h.y,go=true,away=false;
+ if(low||h.dead){tx=home.x;ty=home.y;go=dist(bot,home)>60}
+ else if(d<260)away=true;else if(d<400)go=false;
+ if(go){const base=Math.atan2(ty-bot.y,tx-bot.x)+(away?Math.PI:0),sp=(hard?250:200)*dt;
+  for(const o of [0,.6,-.6,1.2,-1.2,1.9,-1.9]){const a=base+o;if(!solid(bot.x+Math.cos(a)*40,bot.y+Math.sin(a)*40,R)){walk(bot,Math.cos(a)*sp,Math.sin(a)*sp);break}}}
+ if((bot.cd-=dt)<=0&&!h.dead&&d<520){bot.cd=hard?.8:1.4;
+  const lead=hard?d/700*.6:0,a=Math.atan2(h.y+h.vy*lead-bot.y,h.x+h.vx*lead-bot.x);
+  bolts.push({x:bot.x,y:bot.y,vx:Math.cos(a)*700,vy:Math.sin(a)*700,l:.8,dmg:hard?90:60})}
+}
 function update(dt){
- if(mode==='rings')time+=dt;
- if(mode==='hunt'){time-=dt;if(time<=0){time=0;finish();return}}
- h.s1=Math.max(0,h.s1-dt);h.ult=Math.max(0,h.ult-dt);h.buff=Math.max(0,h.buff-dt);
- h.en=Math.min(100,h.en+(h.buff>0?22:h.fly?4:11)*dt);
- if(h.cab){h.cab.len+=4200*dt;if(h.cab.len>=h.cab.d)attach()}
- if(h.fly){
-  const sp=Math.hypot(h.vx,h.vy),steps=Math.ceil(sp*dt/8)||1,len=sp*dt/steps;
-  for(let i=0;i<steps;i++){const nx=h.x+h.vx*dt/steps,ny=h.y+h.vy*dt/steps;
-   h.goal-=len;
-   // долетели, или посередине между тросами оказалась стена
-   if(h.goal<R+8||solid(nx,ny,4)){stop();break}
-   h.x=nx;h.y=ny;collect();if(!running)break}
-  // трос отцепляется, когда его точка зацепа осталась позади
-  if(h.cables.length>1)h.cables=h.cables.filter(c=>(c.x-h.x)*h.vx+(c.y-h.y)*h.vy>0);
-  trail.push({x:h.x,y:h.y,l:.3});
- }else{
-  let mx=stick.x+((keys.KeyD?1:0)-(keys.KeyA?1:0)),my=stick.y+((keys.KeyS?1:0)-(keys.KeyW?1:0));
-  const m=Math.hypot(mx,my);if(m>.15){if(m>1){mx/=m;my/=m}h.face=Math.atan2(my,mx);
-   const nx=h.x+mx*260*dt,ny=h.y+my*260*dt;if(!solid(nx,h.y,R))h.x=nx;if(!solid(h.x,ny,R))h.y=ny}
-  // если приземлился внутри стены, вытолкнуть
-  for(const w of walls){const s=segDist(h.x,h.y,w),need=w[4]+R;if(s.d<need&&s.d>0){h.x=s.x+(h.x-s.x)/s.d*need;h.y=s.y+(h.y-s.y)/s.d*need}}
-  collect();
- }
- if(Math.hypot(h.x-BUFF.x,h.y-BUFF.y)<70&&BUFF.wait<=0){h.buff=25;h.en=100;BUFF.wait=30;say('Фиолетовый бафф: трос вдвое дешевле')}
- BUFF.wait=Math.max(0,BUFF.wait-dt);
- for(const q of dummies){q.flash=Math.max(0,q.flash-dt);q.cd=Math.max(0,q.cd-dt);if(q.mark&&(q.markT-=dt)<=0)q.mark=0}
-}
-function collect(){
- if(mode==='rings'&&ringI<rings.length){const r=rings[ringI];if(Math.hypot(h.x-r[0],h.y-r[1])<95){ringI++;h.en=Math.min(100,h.en+20);fx.push({x:r[0],y:r[1],r:95,l:.35,c:'#7dffb0'});if(ringI===rings.length)finish()}}
- if(h.fly){const sp=Math.hypot(h.vx,h.vy);for(const q of [...dummies])if(q.cd<=0&&Math.hypot(h.x-q.x,h.y-q.y)<55){q.cd=.4;hit(q,sp/22*(1+.25*q.mark))}}
-}
-const BUFF={x:700,y:1750,wait:0};
-function finish(){running=false;let t;
- if(mode==='rings'){const best=store.get('ct_rings');const nb=!best||time<best;if(nb)store.set('ct_rings',time);t=`Время ${time.toFixed(2)} с. ${nb?'Это рекорд.':'Рекорд '+best.toFixed(2)+' с.'}`}
- else{const best=store.get('ct_hunt');const nb=score>best;if(nb)store.set('ct_hunt',score);t=`Сбито ${score}. ${nb?'Это рекорд.':'Рекорд '+best+'.'}`}
- document.querySelector('#card h1').textContent=t;menu.hidden=false}
+ updateHero(dt);if(!running)return;updateBot(dt);
+ for(const b of bolts){b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(solid(b.x,b.y,0))b.l=0;else if(!h.dead&&dist(b,h)<R+8){b.l=0;hurt(b.dmg);if(!running)return}}
+ if(mode!=='train')for(const k of ['me','bot']){towerCd[k]-=dt;const t=at(TOWER[k]),v=k==='me'?bot:h;
+  if(towerCd[k]<=0&&!v.dead&&dist(t,v)<300){towerCd[k]=1;rings.push({x:v.x,y:v.y,r:30,c:'#fc6',l:.25,from:t});if(k==='me')damage(100);else hurt(120);if(!running)return}}
+ BUFF.wait=Math.max(0,BUFF.wait-dt);msgT-=dt;
+ for(const t of texts){t.l-=dt;t.y-=40*dt}for(const r of rings)r.l-=dt;
+ texts=texts.filter(t=>t.l>0);rings=rings.filter(r=>r.l>0);bolts=bolts.filter(b=>b.l>0)}
 
 /* ---------- Ввод ---------- */
+const cam={x:0,y:0};
 function buttons(){const s=Math.max(.8,Math.min(1.15,Math.min(vw,vh)/400)),x=vw-84*s-8-safe.r,y=vh-84*s-18-safe.b;
  return{cable:{x,y,r:52*s},s1:{x:x-108*s,y:y+18*s,r:34*s},ult:{x:x+6*s,y:y-110*s,r:34*s}}}
-const inB=(e,b)=>Math.hypot(e.clientX-b.x,e.clientY-b.y)<b.r*1.2;
-const origin={x:0,y:0};
-function autoAim(){return h.face}
+const inB=(e,b)=>Math.hypot(e.clientX-b.x,e.clientY-b.y)<b.r*1.2,origin={x:0,y:0};
+const scrAng=(x,y)=>Math.atan2(y-(h.y-cam.y)*zoom-vh/2,x-(h.x-cam.x)*zoom-vw/2);
 cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);
- if(e.pointerType==='mouse'){cable(Math.atan2(e.clientY-(h.y-cam.y)*zoom-vh/2,e.clientX-(h.x-cam.x)*zoom-vw/2));return}
+ if(e.pointerType==='mouse'){cable(scrAng(e.clientX,e.clientY));return}
  const b=buttons();
- if(inB(e,b.cable)){aim.id=e.pointerId;aim.x=aim.y=0;aim.on=true}
- else if(inB(e,b.s1))slash();else if(inB(e,b.ult))ult();
+ if(inB(e,b.cable)){aim.id=e.pointerId;aim.x=aim.y=0}else if(inB(e,b.s1))slash();else if(inB(e,b.ult))ult();
  else if(e.clientX<vw*.55&&stick.id===null){stick.id=e.pointerId;origin.x=e.clientX;origin.y=e.clientY}});
 cv.addEventListener('pointermove',e=>{
  if(e.pointerType==='mouse'){mouse.x=e.clientX;mouse.y=e.clientY;mouse.used=true;return}
  if(e.pointerId===stick.id){let x=(e.clientX-origin.x)/50,y=(e.clientY-origin.y)/50,m=Math.hypot(x,y);if(m>1){x/=m;y/=m}stick.x=x;stick.y=y}
  if(e.pointerId===aim.id){const b=buttons().cable;aim.x=e.clientX-b.x;aim.y=e.clientY-b.y}});
+const aimAng=()=>Math.hypot(aim.x,aim.y)>18?Math.atan2(aim.y,aim.x):h.face;
 function up(e){if(e.pointerId===stick.id){stick.id=null;stick.x=stick.y=0}
- if(e.pointerId===aim.id){aim.id=null;aim.on=false;if(e.type==='pointerup')cable(Math.hypot(aim.x,aim.y)>18?Math.atan2(aim.y,aim.x):autoAim())}}
+ if(e.pointerId===aim.id){aim.id=null;if(e.type==='pointerup')cable(aimAng())}}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-const mouseAng=()=>Math.atan2(mouse.y-(h.y-cam.y)*zoom-vh/2,mouse.x-(h.x-cam.x)*zoom-vw/2);
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.repeat)return;
- if(e.code==='Space'){e.preventDefault();cable(mouse.used?mouseAng():h.face)}if(e.code==='KeyQ')slash();if(e.code==='KeyE')ult()});
-addEventListener('keyup',e=>keys[e.code]=false);
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+ if(e.code==='Space'){e.preventDefault();cable(mouse.used?scrAng(mouse.x,mouse.y):h.face)}if(e.code==='KeyQ')slash();if(e.code==='KeyE')ult()});
+addEventListener('keyup',e=>keys[e.code]=false);addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 document.getElementById('menuBtn').onclick=()=>{running=false;menu.hidden=false};
-menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{b.blur();BUFF.wait=0;reset(b.dataset.m)});
+menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{b.blur();reset(b.dataset.m)});
 
-/* ---------- Отрисовка ---------- */
-const cam={x:340,y:2860};
-function line(pts,w,c){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+/* ---------- Отрисовка: только плоские фигуры ---------- */
+function line(a,b,c,d,w,s){g.strokeStyle=s;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
 function circ(x,y,r,f,s,w){g.beginPath();g.arc(x,y,r,0,7);if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=w||2;g.stroke()}}
-const LANES=[[[300,2900],[300,300],[2900,300]],[[300,2900],[2900,300]],[[300,2900],[2900,2900],[2900,300]]];
-const RIVER=[[330,330],[700,900],[1100,1100],[1600,1600],[2100,2100],[2500,2300],[2870,2870]];
-function ground(mini){
- g.fillStyle='#1d4a30';g.fillRect(0,0,W,W);
- line(RIVER,260,'#1d5a73');for(const p of PITS)circ(p[0],p[1],290,'#1d5a73');
- for(const l of LANES)line(l,mini?190:170,'#6f7f52');
- for(const p of PITS){circ(p[0],p[1],120,'#3d5560','#8fb0b8',10)}
- circ(250,2950,230,'#2f6fb0');circ(2950,250,230,'#b0453f');
- if(!mini)for(const b of bushes)for(const o of [[-34,8],[0,-14],[34,6],[-8,26],[20,28]])circ(b[0]+o[0],b[1]+o[1],30,'#2f7a3acc');
- for(const w of walls){if(w[4]===34)continue;line([[w[0],w[1]],[w[2],w[3]]],w[4]*2,mini?'#06140e':'#15251c');if(!mini){line([[w[0],w[1]-10],[w[2],w[3]-10]],w[4]*1.55,'#5d6b5a');line([[w[0],w[1]-18],[w[2],w[3]-18]],w[4]*.8,'#7d8a70')}}
- for(const t of towers){const c=t[0]+W-t[1]<W?'#5fd6e8':'#ff6b6b';circ(t[0],t[1],mini?55:34,'#24303a',c,mini?20:8);if(!mini)circ(t[0],t[1],12,c)}
- g.strokeStyle='#06140e';g.lineWidth=120;g.strokeRect(0,0,W,W)}
+function bar(x,y,v,c){g.fillStyle='#000';g.fillRect(x-30,y,60,7);g.fillStyle=c;g.fillRect(x-30,y,60*Math.max(0,v),7)}
 function draw(dt){
- g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#06140e';g.fillRect(0,0,vw,vh);
+ g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#111';g.fillRect(0,0,vw,vh);
  const k=Math.min(1,dt*10);cam.x+=(h.x-cam.x)*k;cam.y+=(h.y-cam.y)*k;
  g.save();g.translate(vw/2,vh/2);g.scale(zoom,zoom);g.translate(-cam.x,-cam.y);
- ground(false);
- if(BUFF.wait<=0)circ(BUFF.x,BUFF.y,28,'#a05cff','#e4ccff',4);
- if(mode==='rings')rings.forEach((r,i)=>{if(i<ringI||i>ringI+1)return;circ(r[0],r[1],80,i===ringI?'#7dffb022':null,i===ringI?'#7dffb0':'#7dffb055',i===ringI?8:4);g.fillStyle='#eaf6ff';g.font='700 34px system-ui';g.textAlign='center';g.fillText(i+1,r[0],r[1]+12)});
- for(const q of dummies){circ(q.x,q.y+10,26,'#0006');circ(q.x,q.y,24,q.flash>0?'#fff':'#c96a4a','#3a1c12',4);circ(q.x,q.y,9,'#3a1c12');
-  g.fillStyle='#000a';g.fillRect(q.x-28,q.y-44,56,7);g.fillStyle='#ff6b6b';g.fillRect(q.x-28,q.y-44,56*Math.max(0,q.hp)/100,7);
-  for(let i=0;i<q.mark;i++)circ(q.x-8+i*16,q.y-55,6,'#5fd6e8')}
- for(const t of trail)circ(t.x,t.y,R*t.l*3,`rgba(95,214,232,${t.l})`);
- // прицел
- let a=null;if(aim.on)a=Math.hypot(aim.x,aim.y)>18?Math.atan2(aim.y,aim.x):h.face;else if(mouse.used)a=mouseAng();
- if(a!==null){const t=ray(h.x,h.y,a),c=t.hit?'#7dffb0':'#ff6b6b';g.setLineDash([16,12]);line([[h.x,h.y],[t.x,t.y]],4,c);g.setLineDash([]);circ(t.x,t.y,12,null,c,4)}
- if(h.cab){const c=h.cab,f=Math.min(1,c.len/c.d);line([[h.x,h.y],[h.x+(c.x-h.x)*f,h.y+(c.y-h.y)*f]],4,'#eaf6ff')}
- for(const c of h.cables){line([[h.x,h.y],[c.x,c.y]],3,'#bfefff');circ(c.x,c.y,8,'#eaf6ff')}
- circ(h.x,h.y+12,R+2,'#0007');circ(h.x,h.y,R,h.buff>0?'#c59bff':'#ffcf5a','#3a2a08',4);
- line([[h.x,h.y],[h.x+Math.cos(h.face)*30,h.y+Math.sin(h.face)*30]],6,'#eaf6ff');
- for(const f of fx)circ(f.x,f.y,f.r,null,f.c,10*f.l/.4+2);
- g.font='800 24px system-ui';g.textAlign='center';for(const t of texts){g.fillStyle=t.c;g.fillText(t.t,t.x,t.y)}
+ g.fillStyle='#26312b';g.fillRect(60,60,W-120,W-120);
+ line(BASE.me[0],BASE.me[1],BASE.bot[0],BASE.bot[1],180,'#333f38');
+ for(const w of walls.slice(0,-2))line(w[0],w[1],w[2],w[3],w[4]*2,'#66736b');
+ for(const [key,c] of [['me','#4db8ff'],['bot','#ff6b6b']]){circ(...BASE[key],160,null,c,4);const t=TOWER[key];circ(t[0],t[1],34,c);if(mode!=='train')circ(t[0],t[1],300,null,c+'44',3)}
+ if(BUFF.wait<=0)circ(BUFF.x,BUFF.y,22,'#a66cff');
+ if(!bot.dead){circ(bot.x,bot.y,R+2,bot.flash>0?'#fff':'#ff6b6b');bar(bot.x,bot.y-42,bot.hp/1000,'#ff6b6b');for(let i=0;i<bot.mark;i++)circ(bot.x-8+i*16,bot.y-54,5,'#fff')}
+ for(const b of bolts)circ(b.x,b.y,8,'#ffb347');
+ if(!h.dead){
+  let a=null;if(aim.id!==null)a=aimAng();else if(mouse.used)a=scrAng(mouse.x,mouse.y);
+  if(a!==null){const t=ray(h.x,h.y,a),c=t.hit?'#7f7':'#f77';g.setLineDash([14,12]);line(h.x,h.y,t.x,t.y,3,c);g.setLineDash([]);circ(t.x,t.y,10,null,c,3)}
+  for(const s of h.shots){const f=Math.min(1,s.len/s.d);line(h.x,h.y,h.x+(s.x-h.x)*f,h.y+(s.y-h.y)*f,3,'#fff');circ(h.x+(s.x-h.x)*f,h.y+(s.y-h.y)*f,6,'#fff')}
+  for(const c of h.cables){line(h.x,h.y,c.x,c.y,3,'#fff');circ(c.x,c.y,7,'#fff')}
+  circ(h.x,h.y,R,h.buff>0?'#c9a0ff':'#4db8ff');line(h.x,h.y,h.x+Math.cos(h.face)*28,h.y+Math.sin(h.face)*28,5,'#fff');
+  bar(h.x,h.y-44,h.hp/1000,'#6d6');bar(h.x,h.y-35,h.en/100,h.buff>0?'#a66cff':'#4db8ff')}
+ for(const r of rings){if(r.from)line(r.from.x,r.from.y,r.x,r.y,5,r.c);circ(r.x,r.y,r.r,null,r.c,5)}
+ g.font='800 22px system-ui';g.textAlign='center';for(const t of texts){g.fillStyle=t.c;g.fillText(t.t,t.x,t.y)}
  g.restore();
- // миникарта
- const ms=Math.min(150,Math.min(vw,vh)*.3),top=safe.t+8+(vw<vh?56:0);
- g.save();g.translate(10+safe.l,top);g.scale(ms/W,ms/W);ground(true);
- for(const q of dummies)circ(q.x,q.y,60,'#ff8a65');
- if(mode==='rings'&&ringI<rings.length)circ(rings[ringI][0],rings[ringI][1],90,'#7dffb0');
- circ(h.x,h.y,80,'#fff');g.restore();
- // стрелка на цель
- if(mode==='rings'&&ringI<rings.length){const r=rings[ringI],an=Math.atan2(r[1]-h.y,r[0]-h.x);if(Math.hypot(r[0]-h.x,r[1]-h.y)*zoom>Math.min(vw,vh)/2){g.save();g.translate(vw/2+Math.cos(an)*90,vh/2+Math.sin(an)*90);g.rotate(an);g.fillStyle='#7dffb0';g.beginPath();g.moveTo(14,0);g.lineTo(-8,-10);g.lineTo(-8,10);g.fill();g.restore()}}
- // кнопки
+ // стрелка к противнику за экраном
+ if(!bot.dead){const dx=(bot.x-cam.x)*zoom,dy=(bot.y-cam.y)*zoom;if(Math.abs(dx)>vw/2||Math.abs(dy)>vh/2){const a=Math.atan2(dy,dx);g.save();g.translate(vw/2+Math.cos(a)*110,vh/2+Math.sin(a)*110);g.rotate(a);g.fillStyle='#ff6b6b';g.beginPath();g.moveTo(14,0);g.lineTo(-8,-10);g.lineTo(-8,10);g.fill();g.restore()}}
  const b=buttons();g.textAlign='center';g.textBaseline='middle';
- const btn=(o,t,cd,c)=>{circ(o.x,o.y,o.r,cd>0?'#1a2226cc':'#0d2a33cc',c,3);g.fillStyle='#eaf6ff';g.font=`800 ${o.r*.34}px system-ui`;g.fillText(cd>0?Math.ceil(cd):t,o.x,o.y)};
- btn(b.cable,'ТРОС',0,'#5fd6e8');btn(b.s1,'УДАР',h.s1,'#5fd6e8');btn(b.ult,'УЛЬТА',h.ult,'#ff6b6b');
- if(aim.on)circ(b.cable.x+Math.max(-60,Math.min(60,aim.x)),b.cable.y+Math.max(-60,Math.min(60,aim.y)),16,'#eaf6ffcc');
- if(stick.id!==null){circ(origin.x,origin.y,52,'#ffffff18','#ffffff55');circ(origin.x+stick.x*40,origin.y+stick.y*40,22,'#ffffffaa')}
- if(msgT>0){g.font='700 16px system-ui';g.fillStyle='#ffcf5a';g.fillText(msg,vw/2,vh*.24)}
- g.textBaseline='alphabetic';
- stat.textContent=mode==='rings'?`Кольцо ${Math.min(ringI+1,12)}/12 · ${time.toFixed(1)} с`:mode==='hunt'?`Сбито ${score} · ${Math.ceil(time)} с`:`Свободно · сбито ${score}`;
- enBar.style.width=h.en+'%';enBar.style.background=h.buff>0?'#a05cff':'#5fd6e8'}
-
+ const btn=(o,t,cd)=>{circ(o.x,o.y,o.r,'#000a','#999',2);g.fillStyle=cd>0?'#777':'#eee';g.font=`800 ${o.r*.34}px system-ui`;g.fillText(cd>0?Math.ceil(cd):t,o.x,o.y)};
+ btn(b.cable,'ТРОС',0);btn(b.s1,'УДАР',h.s1);btn(b.ult,'УЛЬТА',h.ult);
+ if(aim.id!==null)circ(b.cable.x+Math.max(-60,Math.min(60,aim.x)),b.cable.y+Math.max(-60,Math.min(60,aim.y)),15,'#fffc');
+ if(stick.id!==null){circ(origin.x,origin.y,52,'#fff2');circ(origin.x+stick.x*40,origin.y+stick.y*40,22,'#fffa')}
+ g.font='800 18px system-ui';g.fillStyle='#eee';g.fillText(mode==='train'?'Тренировка':`Ты ${kills} : ${deaths} Бот`,vw/2,safe.t+18);
+ if(msgT>0){g.fillStyle='#ffd257';g.fillText(msg,vw/2,vh*.22)}
+ if(h.dead){g.fillStyle='#eee';g.fillText('Возрождение '+Math.ceil(h.dead),vw/2,vh/2)}
+ g.textBaseline='alphabetic'}
 let last=0;
-function frame(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;
- if(running){update(dt);msgT-=dt;
-  for(const a of [fx,texts,trail]){for(const o of a){o.l-=dt;if(a===texts)o.y-=40*dt;if(a===trail)o.l=Math.max(0,o.l)}}
-  fx=fx.filter(o=>o.l>0);texts=texts.filter(o=>o.l>0);trail=trail.filter(o=>o.l>0)}
- draw(dt);requestAnimationFrame(frame)}
-reset('free');running=false;menu.hidden=false;requestAnimationFrame(frame);
+function frame(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;if(running)update(dt);draw(dt);requestAnimationFrame(frame)}
+reset('train');running=false;menu.hidden=false;requestAnimationFrame(frame);
 </script>
 </body>
 </html>

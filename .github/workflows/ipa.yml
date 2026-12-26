@@ -1,0 +1,30 @@
+name: IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: |
+          APP=build/Payload/CableTrainer.app
+          mkdir -p "$APP"
+          xcrun -sdk iphoneos swiftc -target arm64-apple-ios15.0 -parse-as-library -O ios/App.swift -o "$APP/CableTrainer"
+          cp index.html ios/*.png "$APP/"
+          cp ios/Info.plist "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          plutil -convert binary1 "$APP/Info.plist"
+          (cd build && zip -qr ../CableTrainer.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CableTrainer
+          path: CableTrainer.ipa
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" CableTrainer.ipa --title "Сборка ${{ github.run_number }}" --notes "IPA без подписи" --latest

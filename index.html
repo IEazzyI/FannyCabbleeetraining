@@ -50,17 +50,20 @@ function resize(){document.body.appendChild(probe);const c=getComputedStyle(prob
 addEventListener('resize',resize);resize();
 
 /* ---------- Карта: три линии, река, лес, две ямы. Нижняя половина зеркалится в верхнюю ---------- */
-const walls=[]; // капсулы [x1,y1,x2,y2,r]
+const walls=[],towers=[],bushes=[]; // стены: капсулы [x1,y1,x2,y2,r]
 function add(a,b,c,d,r){walls.push([a,b,c,d,r]);walls.push([W-a,W-b,W-c,W-d,r])}
-// лес у левой линии
-add(430,760,430,1180,62);add(430,1450,430,1900,62);add(650,1000,880,1000,55);add(720,1350,720,1620,70);
-add(650,1900,900,2080,55);add(1000,1180,1180,1380,60);add(430,2180,600,2330,55);add(980,1700,1060,1620,55);
-// лес у нижней линии
-add(1300,2780,1720,2780,62);add(1990,2780,2420,2780,62);add(2200,2320,2200,2550,55);add(1580,2480,1860,2480,70);
-add(1120,2300,1300,2550,55);add(1820,2020,2020,2200,60);add(870,2600,1020,2760,55);add(1500,2170,1580,2090,55);
-// мид и ямы
-add(900,1430,1010,1540,42);add(1370,2000,1490,1890,42);add(2350,2050,2560,2190,58);add(2480,2420,2620,2560,60);
-
+// Задана сторона синих, сторона красных получается поворотом на 180 градусов
+// лес между левой линией и мидом: скалы и узкие стенки
+add(520,700,640,780,70);add(880,1270,1040,1330,62);add(520,1080,520,1240,68);add(760,1020,780,1120,55);
+add(560,1520,700,1450,74);add(940,1600,1120,1500,45);add(1260,1430,1380,1520,60);add(520,1850,780,1980,42);
+add(980,1830,1040,1860,72);add(540,2180,620,2230,62);add(830,2230,870,2150,48);
+// лес между мидом и нижней линией
+add(820,2620,960,2720,45);add(1250,2660,1400,2680,72);add(1720,2720,1880,2690,65);add(2250,2720,2520,2640,55);
+add(1300,2300,1340,2420,70);add(1600,2480,1720,2420,62);add(2050,2470,2120,2520,60);add(1620,2100,1700,2180,68);
+add(1920,2620,1930,2600,50);add(2580,2400,2660,2440,62);add(1180,2460,1100,2380,42);
+for(const t of [[300,900],[300,1650],[300,2300],[2300,2900],[1550,2900],[900,2900],[1350,1850],[1050,2150],[750,2450]])for(const q of [t,[W-t[0],W-t[1]]]){towers.push(q);walls.push([q[0],q[1],q[0],q[1],34])}
+for(const t of [[660,620],[480,1380],[900,1700],[640,2060],[1180,1600],[1100,2620],[1500,2730],[2100,2750],[1450,2250],[1850,2450],[2400,2480],[120,1300],[1900,3090]])for(const q of [t,[W-t[0],W-t[1]]])bushes.push(q);
+const PITS=[[1030,960],[W-1030,W-960]];
 function segDist(px,py,w){const dx=w[2]-w[0],dy=w[3]-w[1],l=dx*dx+dy*dy;let t=l?((px-w[0])*dx+(py-w[1])*dy)/l:0;t=t<0?0:t>1?1:t;const x=w[0]+dx*t,y=w[1]+dy*t;return{d:Math.hypot(px-x,py-y),x,y}}
 function solid(x,y,pad){if(x<60+pad||y<60+pad||x>W-60-pad||y>W-60-pad)return true;for(const w of walls)if(segDist(x,y,w).d<w[4]+pad)return true;return false}
 const RANGE=900;
@@ -71,9 +74,11 @@ let h,mode='free',running=false,rings=[],ringI=0,dummies=[],score=0,time=0,fx=[]
 const store={get(k){try{return +localStorage.getItem(k)||0}catch(e){return 0}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const RING_PATH=[[560,2640],[1000,2880],[1500,2620],[1960,2620],[2400,2660],[2900,2300],[2900,1500],[2300,1500],[1600,1600],[1150,880],[300,1300],[300,2500]];
 const SPOTS=[[300,900],[300,1700],[560,1600],[900,850],[900,1850],[1600,1600],[1200,2050],[1500,2900],[2200,2900],[1700,2300],[2050,2450],[2900,2300],[2900,1500],[2300,1400],[1700,700],[900,300],[1900,300],[2600,900],[2000,1100],[1000,2460]];
+// кольца и манекены, попавшие в стену, сдвигаются на ближайшее свободное место
+for(const p of [...RING_PATH,...SPOTS])for(let r=0;solid(p[0],p[1],R+10)&&r<400;r+=20)for(let a=0;a<6.28;a+=.4){const x=p[0]+Math.cos(a)*r,y=p[1]+Math.sin(a)*r;if(!solid(x,y,R+10)){p[0]=x;p[1]=y;break}}
 function spot(){for(let i=0;i<40;i++){const s=SPOTS[Math.random()*SPOTS.length|0];if(!solid(s[0],s[1],30)&&Math.hypot(s[0]-h.x,s[1]-h.y)>400&&!dummies.some(d=>d.x===s[0]&&d.y===s[1]))return s}return SPOTS[0]}
 function newDummy(){const s=spot();return{x:s[0],y:s[1],hp:100,mark:0,flash:0,cd:0}}
-function reset(m){mode=m;h={x:340,y:2860,vx:0,vy:0,en:100,cab:null,fly:false,s1:0,ult:0,buff:0,face:-.7,chain:0};
+function reset(m){mode=m;h={x:340,y:2860,vx:0,vy:0,en:100,cab:null,fly:false,s1:0,ult:0,buff:0,face:-.7,chain:0,cables:[],goal:0};
  rings=RING_PATH;ringI=0;score=0;time=m==='hunt'?60:0;fx=[];texts=[];trail=[];dummies=[];msg='';msgT=0;
  if(m!=='rings')for(let i=0;i<(m==='hunt'?8:6);i++)dummies.push(newDummy());
  running=true;menu.hidden=true}
@@ -81,18 +86,24 @@ function say(t,s=2){msg=t;msgT=s}
 function pop(x,y,t,c){texts.push({x,y,t,c,l:.9})}
 
 /* ---------- Умения ---------- */
-function cost(){return mode==='free'?0:(h.fly?12:18)*(h.buff>0?.5:1)}
+function cost(){return mode==='free'?0:Math.max(11,17-2*(h.fly?h.chain:0))*(h.buff>0?.5:1)}
 function cable(a){if(!running)return;const c=cost();if(h.en<c){say('Нет энергии',1);return}
  if(h.cab)return; // трос ещё летит
  const t=ray(h.x,h.y,a);h.en-=c;h.face=a;h.cab={x:t.x,y:t.y,d:t.d,hit:t.hit,len:0,sx:h.x,sy:h.y}}
+/* Один трос: летим точно по нему. Второй, пока первый держится: ровно посередине между ними.
+   Третий: между вторым и третьим, первый отпускается. */
 function attach(){const c=h.cab;h.cab=null;if(!c.hit){say('Мимо стены',.8);return}
- const dx=c.x-h.x,dy=c.y-h.y,d=Math.hypot(dx,dy)||1;
+ const d=Math.hypot(c.x-h.x,c.y-h.y)||1,n={x:c.x,y:c.y};
+ let ux=(c.x-h.x)/d,uy=(c.y-h.y)/d,goal=d;
+ const prev=h.fly?h.cables[h.cables.length-1]:null;
+ if(prev){const pd=Math.hypot(prev.x-h.x,prev.y-h.y)||1,mx=(prev.x-h.x)/pd+ux,my=(prev.y-h.y)/pd+uy,m=Math.hypot(mx,my);
+  if(m>.15){ux=mx/m;uy=my/m;goal=(pd+d)/2}}
  const speed=Math.hypot(h.vx,h.vy);h.chain=h.fly?h.chain+1:1;
  const s=Math.min(1900,h.fly?Math.max(speed,850)+170:850);
- h.vx=dx/d*s;h.vy=dy/d*s;h.fly=true;h.anchor={x:c.x,y:c.y};h.face=Math.atan2(dy,dx);
+ h.cables=prev?[prev,n]:[n];h.goal=goal;h.vx=ux*s;h.vy=uy*s;h.fly=true;h.face=Math.atan2(uy,ux);
  for(const q of dummies)q.cd=0;
  if(h.chain>1)pop(h.x,h.y-40,'x'+h.chain,'#ffcf5a')}
-function stop(){h.fly=false;h.vx=h.vy=0;h.anchor=null;h.chain=0}
+function stop(){h.fly=false;h.vx=h.vy=0;h.cables=[];h.chain=0}
 function hit(q,dmg,label){q.hp-=dmg;q.flash=.15;pop(q.x,q.y-40,label||Math.round(dmg),'#fff');
  if(q.hp<=0){score++;fx.push({x:q.x,y:q.y,r:20,l:.4,c:'#ffcf5a'});h.en=Math.min(100,h.en+25);Object.assign(q,newDummy())}}
 function slash(){if(!running||h.s1>0)return;h.s1=3;fx.push({x:h.x,y:h.y,r:150,l:.25,c:'#5fd6e8'});
@@ -112,12 +123,14 @@ function update(dt){
  h.en=Math.min(100,h.en+(h.buff>0?22:h.fly?4:11)*dt);
  if(h.cab){h.cab.len+=4200*dt;if(h.cab.len>=h.cab.d)attach()}
  if(h.fly){
-  const steps=Math.ceil(Math.hypot(h.vx,h.vy)*dt/10)||1;
+  const sp=Math.hypot(h.vx,h.vy),steps=Math.ceil(sp*dt/8)||1,len=sp*dt/steps;
   for(let i=0;i<steps;i++){const nx=h.x+h.vx*dt/steps,ny=h.y+h.vy*dt/steps;
-   const near=Math.hypot(h.anchor.x-nx,h.anchor.y-ny)<R+16;
-   // препятствия по пути останавливают только у самой точки зацепа или за краем карты
-   if(near||nx<60+R||ny<60+R||nx>W-60-R||ny>W-60-R){stop();break}
-   h.x=nx;h.y=ny;collect()}
+   h.goal-=len;
+   // долетели, или посередине между тросами оказалась стена
+   if(h.goal<R+8||solid(nx,ny,4)){stop();break}
+   h.x=nx;h.y=ny;collect();if(!running)break}
+  // трос отцепляется, когда его точка зацепа осталась позади
+  if(h.cables.length>1)h.cables=h.cables.filter(c=>(c.x-h.x)*h.vx+(c.y-h.y)*h.vy>0);
   trail.push({x:h.x,y:h.y,l:.3});
  }else{
   let mx=stick.x+((keys.KeyD?1:0)-(keys.KeyA?1:0)),my=stick.y+((keys.KeyS?1:0)-(keys.KeyW?1:0));
@@ -135,7 +148,7 @@ function collect(){
  if(mode==='rings'&&ringI<rings.length){const r=rings[ringI];if(Math.hypot(h.x-r[0],h.y-r[1])<95){ringI++;h.en=Math.min(100,h.en+20);fx.push({x:r[0],y:r[1],r:95,l:.35,c:'#7dffb0'});if(ringI===rings.length)finish()}}
  if(h.fly){const sp=Math.hypot(h.vx,h.vy);for(const q of [...dummies])if(q.cd<=0&&Math.hypot(h.x-q.x,h.y-q.y)<55){q.cd=.4;hit(q,sp/22*(1+.25*q.mark))}}
 }
-const BUFF={x:1180,y:1660,wait:0};
+const BUFF={x:700,y:1750,wait:0};
 function finish(){running=false;let t;
  if(mode==='rings'){const best=store.get('ct_rings');const nb=!best||time<best;if(nb)store.set('ct_rings',time);t=`Время ${time.toFixed(2)} с. ${nb?'Это рекорд.':'Рекорд '+best.toFixed(2)+' с.'}`}
  else{const best=store.get('ct_hunt');const nb=score>best;if(nb)store.set('ct_hunt',score);t=`Сбито ${score}. ${nb?'Это рекорд.':'Рекорд '+best+'.'}`}
@@ -173,13 +186,16 @@ const cam={x:340,y:2860};
 function line(pts,w,c){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
 function circ(x,y,r,f,s,w){g.beginPath();g.arc(x,y,r,0,7);if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=w||2;g.stroke()}}
 const LANES=[[[300,2900],[300,300],[2900,300]],[[300,2900],[2900,300]],[[300,2900],[2900,2900],[2900,300]]];
+const RIVER=[[330,330],[700,900],[1100,1100],[1600,1600],[2100,2100],[2500,2300],[2870,2870]];
 function ground(mini){
- g.fillStyle='#173d2b';g.fillRect(0,0,W,W);
- line([[400,400],[2800,2800]],230,'#1d5a73');
- for(const l of LANES)line(l,mini?190:170,'#8a7a55');
- circ(1180,1180,170,'#2a3550');circ(2020,2020,170,'#3b2a50');
+ g.fillStyle='#1d4a30';g.fillRect(0,0,W,W);
+ line(RIVER,260,'#1d5a73');for(const p of PITS)circ(p[0],p[1],290,'#1d5a73');
+ for(const l of LANES)line(l,mini?190:170,'#6f7f52');
+ for(const p of PITS){circ(p[0],p[1],120,'#3d5560','#8fb0b8',10)}
  circ(250,2950,230,'#2f6fb0');circ(2950,250,230,'#b0453f');
- for(const w of walls){line([[w[0],w[1]],[w[2],w[3]]],w[4]*2,mini?'#06140e':'#0c251a');if(!mini){line([[w[0],w[1]-10],[w[2],w[3]-10]],w[4]*1.55,'#3f6b4a');line([[w[0],w[1]-18],[w[2],w[3]-18]],w[4]*.8,'#578a5c')}}
+ if(!mini)for(const b of bushes)for(const o of [[-34,8],[0,-14],[34,6],[-8,26],[20,28]])circ(b[0]+o[0],b[1]+o[1],30,'#2f7a3acc');
+ for(const w of walls){if(w[4]===34)continue;line([[w[0],w[1]],[w[2],w[3]]],w[4]*2,mini?'#06140e':'#15251c');if(!mini){line([[w[0],w[1]-10],[w[2],w[3]-10]],w[4]*1.55,'#5d6b5a');line([[w[0],w[1]-18],[w[2],w[3]-18]],w[4]*.8,'#7d8a70')}}
+ for(const t of towers){const c=t[0]+W-t[1]<W?'#5fd6e8':'#ff6b6b';circ(t[0],t[1],mini?55:34,'#24303a',c,mini?20:8);if(!mini)circ(t[0],t[1],12,c)}
  g.strokeStyle='#06140e';g.lineWidth=120;g.strokeRect(0,0,W,W)}
 function draw(dt){
  g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#06140e';g.fillRect(0,0,vw,vh);
@@ -196,7 +212,7 @@ function draw(dt){
  let a=null;if(aim.on)a=Math.hypot(aim.x,aim.y)>18?Math.atan2(aim.y,aim.x):h.face;else if(mouse.used)a=mouseAng();
  if(a!==null){const t=ray(h.x,h.y,a),c=t.hit?'#7dffb0':'#ff6b6b';g.setLineDash([16,12]);line([[h.x,h.y],[t.x,t.y]],4,c);g.setLineDash([]);circ(t.x,t.y,12,null,c,4)}
  if(h.cab){const c=h.cab,f=Math.min(1,c.len/c.d);line([[h.x,h.y],[h.x+(c.x-h.x)*f,h.y+(c.y-h.y)*f]],4,'#eaf6ff')}
- if(h.fly){line([[h.x,h.y],[h.anchor.x,h.anchor.y]],3,'#bfefff');circ(h.anchor.x,h.anchor.y,8,'#eaf6ff')}
+ for(const c of h.cables){line([[h.x,h.y],[c.x,c.y]],3,'#bfefff');circ(c.x,c.y,8,'#eaf6ff')}
  circ(h.x,h.y+12,R+2,'#0007');circ(h.x,h.y,R,h.buff>0?'#c59bff':'#ffcf5a','#3a2a08',4);
  line([[h.x,h.y],[h.x+Math.cos(h.face)*30,h.y+Math.sin(h.face)*30]],6,'#eaf6ff');
  for(const f of fx)circ(f.x,f.y,f.r,null,f.c,10*f.l/.4+2);
